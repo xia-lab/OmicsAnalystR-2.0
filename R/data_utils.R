@@ -1054,12 +1054,11 @@ process_metadata <- function(df) {
 ##
 ## Settings (set before Init.Data()):
 ##   options(OmicsAnalystR.data.dir = "...")  or env OMICSANALYSTR_DATA  - data folder
-##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...", OmicsAnalystR.kg.url = "...")  - mirrors
+##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...")  - mirrors
 ###################################################
 
 .oa.lib.url <- function() getOption("OmicsAnalystR.lib.url", "https://omicsanalyst.ca/OmicsAnalyst/resources/data/")
 .oa.sqlite.url <- function() getOption("OmicsAnalystR.sqlite.url", "https://www.xialab.ca/resources/sqlite/")
-.oa.kg.url <- function() getOption("OmicsAnalystR.kg.url", "https://data.xialab.ai/sqlite/")   # the network databases, kg_*.sqlite.gz
 
 # Root of the standalone data folder; lib/ and sqlite/ sit under it.
 .oa.data.dir <- function() {
@@ -1126,7 +1125,7 @@ process_metadata <- function(df) {
   if (!grepl("/$", base)) base <- paste0(base, "/");
   f <- paste0(base, nm);
   if (.oa.standalone() && !file.exists(f) && startsWith(base, paste0(.oa.data.dir(), "/"))) {
-    kg <- startsWith(nm, "kg_"); .oa.download(if (kg) .oa.kg.url() else .oa.sqlite.url(), nm, f, gz = kg);
+    .oa.download(.oa.sqlite.url(), nm, f, gz = startsWith(nm, "kg_"));   # the network databases are there as kg_*.sqlite.gz
   }
   f;
 }
