@@ -49,9 +49,10 @@ open the file on the website's Replay page to play it. That needs neither R nor 
 
 ## Reference data
 
-Gene ID tables, pathway libraries, compound names and the interaction databases are downloaded from omicsanalyst.ca and
-xialab.ca the first time an analysis needs them, and kept in `tools::R_user_dir("OmicsAnalystR", "data")`. The human
-network database, `kg_hsa.sqlite`, is about 780 MB. To download them before working offline:
+Gene ID tables, pathway libraries, compound names and the interaction databases are downloaded from omicsanalyst.ca,
+xialab.ca and data.xialab.ai the first time an analysis needs them, and kept in
+`tools::R_user_dir("OmicsAnalystR", "data")`. The human network database, `kg_hsa.sqlite`, is a download of about 200 MB
+and takes 780 MB on disk. To download them before working offline:
 
 ```r
 DownloadOmicsData(org = "hsa")                                   # human

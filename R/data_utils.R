@@ -1054,11 +1054,12 @@ process_metadata <- function(df) {
 ##
 ## Settings (set before Init.Data()):
 ##   options(OmicsAnalystR.data.dir = "...")  or env OMICSANALYSTR_DATA  - data folder
-##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...")  - mirrors
+##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...", OmicsAnalystR.kg.url = "...")  - mirrors
 ###################################################
 
 .oa.lib.url <- function() getOption("OmicsAnalystR.lib.url", "https://omicsanalyst.ca/OmicsAnalyst/resources/data/")
 .oa.sqlite.url <- function() getOption("OmicsAnalystR.sqlite.url", "https://www.xialab.ca/resources/sqlite/")
+.oa.kg.url <- function() getOption("OmicsAnalystR.kg.url", "https://data.xialab.ai/sqlite/")   # the network databases, kg_*.sqlite.gz
 
 # Root of the standalone data folder; lib/ and sqlite/ sit under it.
 .oa.data.dir <- function() {
@@ -1072,16 +1073,18 @@ process_metadata <- function(df) {
 .oa.missing <- new.env();   # reference files that could not be downloaded: their name -> where they belong
 
 # Download base.url/rel to dest (atomic: a partial file never looks complete).
-# Returns FALSE with a warning when the file cannot be fetched.
-.oa.download <- function(base.url, rel, dest) {
+# gz: the server has it as rel.gz; it is unpacked here. Returns FALSE with a warning when the file cannot be fetched.
+.oa.download <- function(base.url, rel, dest, gz = FALSE) {
+  if (exists(rel, envir = .oa.missing, inherits = FALSE)) return(invisible(FALSE));   # asked for once a session (DownloadOmicsData and ReplayHistory ask again)
   dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE);
-  url <- paste0(base.url, rel);
+  url <- paste0(base.url, rel, if (gz) ".gz");
   message("OmicsAnalystR: downloading ", rel, " (first use only) ...");
   old <- options(timeout = max(3600, getOption("timeout")));
   on.exit(options(old), add = TRUE);
   tmp <- paste0(dest, ".part");
   ok <- tryCatch(utils::download.file(url, tmp, mode = "wb", quiet = TRUE) == 0,
                  error = function(e) FALSE, warning = function(w) FALSE);
+  if (ok && gz) ok <- tryCatch({ .oa.gunzip(tmp); TRUE }, error = function(e) FALSE, warning = function(w) FALSE);
   if (!ok || !file.exists(tmp) || file.size(tmp) == 0) {
     # Warn and carry on: callers already handle a missing file as before. ReplayHistory reports what is in .oa.missing.
     unlink(tmp);
@@ -1093,6 +1096,18 @@ process_metadata <- function(df) {
   file.rename(tmp, dest);
   suppressWarnings(rm(list = rel, envir = .oa.missing));
   invisible(TRUE);
+}
+
+# Unpack a gzip file in place, a piece at a time (the human networks are 780 MB unpacked). R reads a file that was cut
+# short without a word, so the size is checked: the last 4 bytes of a gzip file hold it (modulo 2^32).
+.oa.gunzip <- function(f) {
+  z <- file(f, "rb"); seek(z, file.size(f) - 4); size <- sum(as.integer(readBin(z, "raw", 4)) * 256^(0:3)); close(z);
+  out <- paste0(f, ".un"); i <- gzfile(f, "rb"); o <- file(out, "wb"); open <- TRUE;
+  on.exit({ if (open) { close(i); close(o) }; unlink(out) });
+  while (length(b <- readBin(i, "raw", 2^24))) writeBin(b, o);
+  close(i); close(o); open <- FALSE;
+  if (file.size(out) %% 2^32 != size) stop("The download is not complete.");
+  file.rename(out, f);
 }
 
 # Local path of a reference file under lib.path (e.g. "hsa/go_bp.rds"),
@@ -1110,7 +1125,9 @@ process_metadata <- function(df) {
   base <- sqlite.path;
   if (!grepl("/$", base)) base <- paste0(base, "/");
   f <- paste0(base, nm);
-  if (.oa.standalone() && !file.exists(f) && startsWith(base, paste0(.oa.data.dir(), "/"))) .oa.download(.oa.sqlite.url(), nm, f);
+  if (.oa.standalone() && !file.exists(f) && startsWith(base, paste0(.oa.data.dir(), "/"))) {
+    kg <- startsWith(nm, "kg_"); .oa.download(if (kg) .oa.kg.url() else .oa.sqlite.url(), nm, f, gz = kg);
+  }
   f;
 }
 
@@ -1127,12 +1144,13 @@ process_metadata <- function(df) {
 #'working offline. Files already present are skipped.
 #'@param org Organism codes for gene annotation and pathway libraries (e.g. "hsa", "mmu").
 #'@param databases Interaction databases (sqlite) for networks and causal analysis;
-#'"all" for the full set, character(0) for none. They are large (ppi.sqlite is ~650 MB).
+#'"all" for the full set, character(0) for none. They are large (kg_hsa.sqlite: 200 MB to download, 780 MB on disk).
 #'@param metabolites Also fetch the compound name/ID tables used for metabolomics.
 #'@return The data folder, invisibly.
 #'@export
 DownloadOmicsData <- function(org = "hsa", databases = NULL, metabolites = TRUE) {
   .on.public.web <<- FALSE;
+  rm(list = ls(.oa.missing), envir = .oa.missing);
   if (!exists("lib.path") || grepl("^\\.\\./", lib.path)) lib.path <<- paste0(.oa.data.dir(), "/lib/");
   if (!exists("sqlite.path") || is.null(sqlite.path) || !startsWith(sqlite.path, .oa.data.dir())) .init.sqlite.path();
   # the interaction networks: each organism's knowledge graph (kg_<org>.sqlite, util_kg.R); "all" adds its coexpression
