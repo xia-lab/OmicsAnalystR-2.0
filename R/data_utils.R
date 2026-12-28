@@ -1054,11 +1054,12 @@ process_metadata <- function(df) {
 ##
 ## Settings (set before Init.Data()):
 ##   options(OmicsAnalystR.data.dir = "...")  or env OMICSANALYSTR_DATA  - data folder
-##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...")  - mirrors
+##   options(OmicsAnalystR.lib.url = "...", OmicsAnalystR.sqlite.url = "...", OmicsAnalystR.kg.url = "...")  - mirrors
 ###################################################
 
 .oa.lib.url <- function() getOption("OmicsAnalystR.lib.url", "https://omicsanalyst.ca/OmicsAnalyst/resources/data/")
 .oa.sqlite.url <- function() getOption("OmicsAnalystR.sqlite.url", "https://www.xialab.ca/resources/sqlite/")
+.oa.kg.url <- function() getOption("OmicsAnalystR.kg.url", "https://data.xialab.ca/sqlite/")   # the network databases, kg_*.sqlite.gz
 
 # Root of the standalone data folder; lib/ and sqlite/ sit under it.
 .oa.data.dir <- function() {
@@ -1125,7 +1126,7 @@ process_metadata <- function(df) {
   if (!grepl("/$", base)) base <- paste0(base, "/");
   f <- paste0(base, nm);
   if (.oa.standalone() && !file.exists(f) && startsWith(base, paste0(.oa.data.dir(), "/"))) {
-    .oa.download(.oa.sqlite.url(), nm, f, gz = startsWith(nm, "kg_"));   # the network databases are there as kg_*.sqlite.gz
+    kg <- startsWith(nm, "kg_"); .oa.download(if (kg) .oa.kg.url() else .oa.sqlite.url(), nm, f, gz = kg);
   }
   f;
 }
@@ -1156,7 +1157,7 @@ DownloadOmicsData <- function(org = "hsa", databases = NULL, metabolites = TRUE)
   # and differential networks (kg_<org>_ctx.sqlite, human and mouse only) and the microbes'
   kg <- paste0("kg_", org, ".sqlite");
   databases <- if (is.null(databases)) kg else if (identical(databases, "all"))
-    c(kg, if (org %in% c("hsa", "mmu")) paste0("kg_", org, "_ctx.sqlite"), "kg_microbe.sqlite") else databases;
+    c(kg, sprintf("kg_%s_ctx.sqlite", intersect(org, c("hsa", "mmu"))), "kg_microbe.sqlite") else databases;
   lib <- c("mirfamily.rda");
   if (metabolites) lib <- c(lib, "compound_db.rds", "syn_nms.rds", "metInfo.rds");
   per.org <- c("kegg.rds", "reactome.rds", "go_bp.rds", "go_mf.rds", "go_cc.rds", "motif_set.rds",
