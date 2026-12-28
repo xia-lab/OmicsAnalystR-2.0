@@ -1,0 +1,6 @@
+# Everything is exported: the web server and the downloaded R command history call
+# internal helpers too. Functions attach the packages they need with library() at run
+# time, as on the server, so only methods is imported.
+import(methods)
+exportPattern("^[^.]")
+exportPattern("^\\.[^_]")
